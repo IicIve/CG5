@@ -35,6 +35,19 @@ void DirectXCommon::Initialize(Window* window) {
 	swapChainGenerate(window);
 	ZBufferGenerate();
 	descriptorHeapGenerate();
+
+	const Vector4 kRenderTargetClearColor = { 1.0f, 0.0f, 0.0f, 1.0f };
+	renderTextureResource = CreateRenderTextureResource(device, Window::kClientWidth, Window::kClientHeight,
+		DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, kRenderTargetClearColor);
+
+	D3D12_SHADER_RESOURCE_VIEW_DESC renderTextureSrvDesc{};
+	renderTextureSrvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+	renderTextureSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	renderTextureSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	renderTextureSrvDesc.Texture2D.MipLevels = 1;
+	//SRVの生成
+	device->CreateShaderResourceView(renderTextureResource.Get(), &renderTextureSrvDesc, GetSRVCPUDescriptorHandle(0));
+
 	rtvInitialize();
 	dsvInitialize();
 	fenceInitialize();
@@ -46,35 +59,20 @@ void DirectXCommon::Initialize(Window* window) {
 }
 
 void DirectXCommon::PreDraw() {
-	HRESULT hr;
-
 	////コマンドアロケータとコマンドリストのリセット
 	//hr = commandAllocator->Reset();
 	//assert(SUCCEEDED(hr));
 	//hr = commandList->Reset(commandAllocator.Get(), nullptr);
 	//assert(SUCCEEDED(hr));
 
-	//バックバッファの番号取得
-	UINT backBufferIndex = swapChain->GetCurrentBackBufferIndex();
-
-	//TransitionBarrierを張るコード
-	D3D12_RESOURCE_BARRIER barrier{};
-	barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-	barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
-	barrier.Transition.pResource = swapChainResources[backBufferIndex].Get();
-	barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
-	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
-	barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-	commandList->ResourceBarrier(1, &barrier);
-
 	//描画先のRTVとDSVを設定する
 	D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = dsvDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
 
 	//画面全体の色をクリア
 	//画面全体の深度をクリア
-	commandList->OMSetRenderTargets(1, &rtvHandles[backBufferIndex], false, &dsvHandle);
-	float clearColor[] = { 0.1f,0.25f,0.5f,1.0f };
-	commandList->ClearRenderTargetView(rtvHandles[backBufferIndex], clearColor, 0, nullptr);
+	commandList->OMSetRenderTargets(1, &renderTextureRtvHandle, false, &dsvHandle);
+	float clearColor[] = { 1.0f,0.0f,0.0f,1.0f };
+	commandList->ClearRenderTargetView(renderTextureRtvHandle, clearColor, 0, nullptr);
 	commandList->ClearDepthStencilView(dsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 
 	//SRV用のディスクリプタヒープを指定する
@@ -88,20 +86,60 @@ void DirectXCommon::PreDraw() {
 	commandList->RSSetScissorRects(1, &scissorRect);
 }
 
-void DirectXCommon::PostDraw() {
-	HRESULT hr;
-	//バックバッファの番号取得
+void DirectXCommon::PreCopy() {
+	D3D12_RESOURCE_BARRIER renderTextureBarrier{};
+	renderTextureBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	renderTextureBarrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+	renderTextureBarrier.Transition.pResource = renderTextureResource.Get();
+	renderTextureBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+	renderTextureBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	renderTextureBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	commandList->ResourceBarrier(1, &renderTextureBarrier);
+
 	UINT backBufferIndex = swapChain->GetCurrentBackBufferIndex();
 
-	//リソースバリアで表示状態に変更
-	D3D12_RESOURCE_BARRIER barrier{};
-	barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-	barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
-	barrier.Transition.pResource = swapChainResources[backBufferIndex].Get();
-	barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-	barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
-	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
-	commandList->ResourceBarrier(1, &barrier);
+	D3D12_RESOURCE_BARRIER swapChainBarrier{};
+	swapChainBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	swapChainBarrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+	swapChainBarrier.Transition.pResource = swapChainResources[backBufferIndex].Get();
+	swapChainBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
+	swapChainBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+	swapChainBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	commandList->ResourceBarrier(1, &swapChainBarrier);
+
+	commandList->OMSetRenderTargets(1, &rtvHandles[backBufferIndex], false, nullptr);
+
+	ID3D12DescriptorHeap* descriptorHeaps[] = { srvDescriptorHeap.Get() };
+	commandList->SetDescriptorHeaps(1, descriptorHeaps);
+
+	commandList->RSSetViewports(1, &viewport);
+	commandList->RSSetScissorRects(1, &scissorRect);
+}
+
+void DirectXCommon::PostCopy() {
+	D3D12_RESOURCE_BARRIER renderTextureBarrier{};
+	renderTextureBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	renderTextureBarrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+	renderTextureBarrier.Transition.pResource = renderTextureResource.Get();
+	renderTextureBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	renderTextureBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+	renderTextureBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	commandList->ResourceBarrier(1, &renderTextureBarrier);
+
+	UINT backBufferIndex = swapChain->GetCurrentBackBufferIndex();
+
+	D3D12_RESOURCE_BARRIER swapChainBarrier{};
+	swapChainBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	swapChainBarrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+	swapChainBarrier.Transition.pResource = swapChainResources[backBufferIndex].Get();
+	swapChainBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+	swapChainBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
+	swapChainBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	commandList->ResourceBarrier(1, &swapChainBarrier);
+}
+
+void DirectXCommon::PostDraw() {
+	HRESULT hr;
 
 	//グラフィックスコマンドをクローズ
 	hr = commandList->Close();
@@ -141,7 +179,17 @@ Microsoft::WRL::ComPtr<IDxcBlob> DirectXCommon::CompileShader(
 	//hlslファイルを読む
 	Log(ConvertString(std::format(L"Begin CompileShader, path:{}, profile:{}\n", filePath, profile)));
 	IDxcBlobEncoding* shaderSource = nullptr;
-	HRESULT hr = dxcUtils->LoadFile(filePath.c_str(), nullptr, &shaderSource);
+	std::wstring actualFilePath = filePath;
+	HRESULT hr = dxcUtils->LoadFile(actualFilePath.c_str(), nullptr, &shaderSource);
+	if (FAILED(hr)) {
+		actualFilePath = L"../../../project/" + filePath;
+		hr = dxcUtils->LoadFile(actualFilePath.c_str(), nullptr, &shaderSource);
+	}
+	if (FAILED(hr)) {
+		Log(ConvertString(std::format(L"Failed to load shader, path:{}\n", filePath)));
+		assert(false);
+		return nullptr;
+	}
 	assert(SUCCEEDED(hr));
 
 	DxcBuffer shaderSourceBuffer;
@@ -150,7 +198,7 @@ Microsoft::WRL::ComPtr<IDxcBlob> DirectXCommon::CompileShader(
 	shaderSourceBuffer.Encoding = DXC_CP_UTF8;
 
 	LPCWSTR arguments[] = {
-		filePath.c_str(),
+		actualFilePath.c_str(),
 		L"-E", L"main",
 		L"-T", profile,
 		L"-Zi", L"-Qembed_debug",
@@ -268,44 +316,6 @@ Microsoft::WRL::ComPtr<ID3D12Resource> DirectXCommon::UploadTextureData(const Mi
 
 	return intermediateResource;
 }
-
-//DirectX::ScratchImage DirectXCommon::LoadTexture(const std::string& filePath) {
-//	//テクスチャファイルを読んでプログラムで扱えるようにする
-//	DirectX::ScratchImage image{};
-//	std::wstring filePathW = ConvertString(filePath);
-//
-//    //デバッグ表示
-//	std::wcout << L"Loading texture: " << filePathW << std::endl;
-//
-//	// ファイル存在確認
-//	std::filesystem::path texturePath = std::filesystem::absolute(filePath);
-//	std::wcout << L"Absolute path: " << texturePath.wstring() << std::endl;
-//	if (!std::filesystem::exists(texturePath)) {
-//		std::cerr << "File not found: " << texturePath << std::endl;
-//		assert(false);
-//	}
-//	HRESULT hr = DirectX::LoadFromWICFile(texturePath.c_str(), DirectX::WIC_FLAGS_FORCE_SRGB, nullptr, image);
-//
-//	//if (!std::filesystem::exists(filePath)) {
-//	//	std::cerr << "File not found: " << filePath << std::endl;
-//	//	assert(false); // または return {};
-//	//}
-//	//HRESULT hr = DirectX::LoadFromWICFile(filePathW.c_str(), DirectX::WIC_FLAGS_FORCE_SRGB, nullptr, image);
-//
-//	if (FAILED(hr)) {
-//		std::wcout << L"Failed to load texture: " << filePathW << L", HRESULT = " << std::hex << hr << std::endl;
-//	}
-//
-//	//assert(SUCCEEDED(hr));
-//
-//	//ミップマップの作成
-//	DirectX::ScratchImage mipImages{};
-//	hr = DirectX::GenerateMipMaps(image.GetImages(), image.GetImageCount(), image.GetMetadata(), DirectX::TEX_FILTER_SRGB, 0, mipImages);
-//	assert(SUCCEEDED(hr));
-//
-//	return mipImages;
-//	
-//}
 
 void DirectXCommon::deviceGenerate() {
 	HRESULT hr;
@@ -473,7 +483,7 @@ void DirectXCommon::descriptorHeapGenerate() {
 	descriptorSizeDSV = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
 
 	//ディスクリプタヒープの生成
-	rtvDescriptorHeap = CreateDescriptorHeap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 2, false);
+	rtvDescriptorHeap = CreateDescriptorHeap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 3, false);
 	srvDescriptorHeap = CreateDescriptorHeap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kMaxSRVCount, true);
 	//DSV用のヒープでデイスクリプタの数は1
 	dsvDescriptorHeap = CreateDescriptorHeap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 1, false);
@@ -503,6 +513,9 @@ void DirectXCommon::rtvInitialize() {
 
 	rtvHandles[0] = rtvStarHandle;
 	rtvHandles[1].ptr = rtvHandles[0].ptr + device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+	rtvHandles[2].ptr = rtvHandles[1].ptr + device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+	renderTextureRtvHandle = rtvHandles[2];
+	device->CreateRenderTargetView(renderTextureResource.Get(), &rtvDesc, renderTextureRtvHandle);
 }
 
 void DirectXCommon::dsvInitialize() {
@@ -683,6 +696,42 @@ ID3D12Resource* DirectXCommon::CreateDepthStencilTextureResource(int32_t width, 
 		D3D12_RESOURCE_STATE_DEPTH_WRITE,
 		&depthClearValue,
 		IID_PPV_ARGS(&resource));
+	assert(SUCCEEDED(hr));
+
+	return resource;
+}
+
+Microsoft::WRL::ComPtr<ID3D12Resource> DirectXCommon::CreateRenderTextureResource(Microsoft::WRL::ComPtr<ID3D12Device> device, uint32_t width, uint32_t height, DXGI_FORMAT format, const Vector4& clearColor) {
+	Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+
+	D3D12_RESOURCE_DESC resourceDesc{};
+	resourceDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+	resourceDesc.Width = width;
+	resourceDesc.Height = height;
+	resourceDesc.DepthOrArraySize = 1;
+	resourceDesc.MipLevels = 1;
+	resourceDesc.Format = format;
+	resourceDesc.SampleDesc.Count = 1;
+	resourceDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+
+	D3D12_HEAP_PROPERTIES heapProperties{};
+	heapProperties.Type = D3D12_HEAP_TYPE_DEFAULT;
+
+	D3D12_CLEAR_VALUE clearValue{};
+	clearValue.Format = format;
+	clearValue.Color[0] = clearColor.x;
+	clearValue.Color[1] = clearColor.y;
+	clearValue.Color[2] = clearColor.z;
+	clearValue.Color[3] = clearColor.w;
+
+	HRESULT hr = device->CreateCommittedResource(
+		&heapProperties,
+		D3D12_HEAP_FLAG_NONE,
+		&resourceDesc,
+		D3D12_RESOURCE_STATE_RENDER_TARGET,
+		&clearValue,
+		IID_PPV_ARGS(&resource)
+	);
 	assert(SUCCEEDED(hr));
 
 	return resource;

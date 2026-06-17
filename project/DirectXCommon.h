@@ -12,12 +12,17 @@
 #pragma comment(lib, "dxcompiler.lib")
 
 #include "Window.h"
+#include "Vector.h"
+
+using namespace Vector;
 
 class DirectXCommon {
 public:
 	void Initialize(Window* window);
-	//描画前処理
+	//描画前処理 
 	void PreDraw();
+	void PreCopy();
+	void PostCopy();
 	void PostDraw();
 
 	//シェーダーコンパイル関数
@@ -108,6 +113,10 @@ private:
 
 	ID3D12Resource* CreateDepthStencilTextureResource(int32_t width, int32_t height);
 
+	Microsoft::WRL::ComPtr<ID3D12Resource> CreateRenderTextureResource(
+		Microsoft::WRL::ComPtr<ID3D12Device> device,
+		uint32_t width, uint32_t height, DXGI_FORMAT format, const Vector4& clearColor);
+
 	//変数
 	//DirectX12デバイス
 	Microsoft::WRL::ComPtr<ID3D12Device> device;
@@ -135,8 +144,10 @@ private:
 	//スワップチェーンリソース
 	std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, 2> swapChainResources;
 	//RTVハンドル
-	D3D12_CPU_DESCRIPTOR_HANDLE rtvHandles[2];
+	D3D12_CPU_DESCRIPTOR_HANDLE rtvHandles[3];
 	D3D12_RENDER_TARGET_VIEW_DESC rtvDesc{};
+	Microsoft::WRL::ComPtr<ID3D12Resource> renderTextureResource;
+	D3D12_CPU_DESCRIPTOR_HANDLE renderTextureRtvHandle{};
 	//fence用の変数
 	Microsoft::WRL::ComPtr <ID3D12Fence> fence = nullptr;
 	UINT64 fenceValue = 0;

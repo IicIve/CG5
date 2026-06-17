@@ -18,7 +18,7 @@ public:
 	uint32_t Allocate();
 private:
 	//関数
-
+	
 	//SRVセットコマンド
 	void SetGraphicsRootDescriptorTable(UINT RootParameterIndex, uint32_t srvIndex);
 

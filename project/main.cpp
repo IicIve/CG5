@@ -40,6 +40,7 @@
 #include "Model.h"
 #include "Object3d.h"
 #include "Object3dCommon.h"
+#include "CopyImageCommon.h"
 #include "ModelManager.h"
 #include "SrvManager.h"
 
@@ -109,6 +110,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 	Model* model = nullptr;
 	Model* terrainModel = nullptr;
 	Object3dCommon* object3dCommon = nullptr;
+	CopyImageCommon* copyImageCommon = nullptr;
 	Object3d* object3d = nullptr;
 	Object3d* object3d2 = nullptr;
 	SrvManager* srvManager = nullptr;
@@ -122,6 +124,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 	terrainModel = new Model();
 	model = new Model();
 	object3dCommon = new Object3dCommon();
+	copyImageCommon = new CopyImageCommon();
 	object3d = new Object3d();
 	object3d2 = new Object3d();
 	Camera* camera = new Camera();
@@ -179,6 +182,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 	model->initialize(modelCommon, "resources", "axis.obj");
 	terrainModel->initialize(modelCommon, "resources", "terrain.obj");
 	object3dCommon->Initialize(dxCommon);
+	copyImageCommon->Initialize(dxCommon);
 	camera->SetRotate({ 200.0f,0.0f,0.0f });
 	//camera->SetTranslate({ 0.0f,0.0f,0.0f });
 	object3d->Initialize(object3dCommon);
@@ -334,6 +338,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 		object3d->Draw();
 		object3d2->Draw();
 
+		dxCommon->PreCopy();
+		copyImageCommon->Draw();
+		dxCommon->PostCopy();
+
 		
 
 		dxCommon->PostDraw();
@@ -362,6 +370,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 	TextureManager::GetInstance()->Finalize();
 	ModelManager::GetInstance()->Finalize();
 	delete input;
+	delete copyImageCommon;
 	delete srvManager;
 	delete window;
 	delete dxCommon;
