@@ -1,4 +1,4 @@
-#include "CopyImage.hlsli"
+#include "Fullscreen.hlsli"
 
 static const unsigned int kNumVertex = 3;
 static const float4 kPositions[kNumVertex] = {
