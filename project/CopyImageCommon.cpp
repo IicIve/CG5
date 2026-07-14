@@ -75,7 +75,7 @@ void CopyImageCommon::CreateGraphicsPipelineState() {
 
 	Microsoft::WRL::ComPtr<IDxcBlob> vertexShaderBlob = GetDxCommon()->CompileShader(L"resources/shaders/Fullscreen.VS.hlsl", L"vs_6_0");
 	assert(vertexShaderBlob != nullptr);
-	Microsoft::WRL::ComPtr<IDxcBlob> pixelShaderBlob = GetDxCommon()->CompileShader(L"resources/shaders/BoxFilter.PS.hlsl", L"ps_6_0");
+	Microsoft::WRL::ComPtr<IDxcBlob> pixelShaderBlob = GetDxCommon()->CompileShader(L"resources/shaders/GaussianFilter.PS.hlsl", L"ps_6_0");
 	assert(pixelShaderBlob != nullptr);
 
 	D3D12_BLEND_DESC blendDesc{};
