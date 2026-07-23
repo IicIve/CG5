@@ -48,6 +48,13 @@ void DirectXCommon::Initialize(Window* window) {
 	//SRVの生成
 	device->CreateShaderResourceView(renderTextureResource.Get(), &renderTextureSrvDesc, GetSRVCPUDescriptorHandle(0));
 
+	D3D12_SHADER_RESOURCE_VIEW_DESC depthTextureSrvDesc{};
+	depthTextureSrvDesc.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+	depthTextureSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	depthTextureSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	depthTextureSrvDesc.Texture2D.MipLevels = 1;
+	device->CreateShaderResourceView(depthStencilResource.Get(), &depthTextureSrvDesc, GetSRVCPUDescriptorHandle(1));
+
 	rtvInitialize();
 	dsvInitialize();
 	fenceInitialize();
@@ -450,7 +457,7 @@ void DirectXCommon::ZBufferGenerate() {
 	depthResourceDesc.Height = Window::kClientHeight;
 	depthResourceDesc.MipLevels = 1;
 	depthResourceDesc.DepthOrArraySize = 1;
-	depthResourceDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	depthResourceDesc.Format = DXGI_FORMAT_R24G8_TYPELESS;
 	depthResourceDesc.SampleDesc.Count = 1;
 	depthResourceDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
 	depthResourceDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
@@ -520,10 +527,8 @@ void DirectXCommon::rtvInitialize() {
 
 void DirectXCommon::dsvInitialize() {
 	//DepthStencilTextureをウィンドウサイズで作成
-	depthStencilResource = CreateDepthStencilTextureResource(Window::kClientWidth, Window::kClientHeight);
 
 	//DSV用のヒープでデイスクリプタの数は1
-	dsvDescriptorHeap = CreateDescriptorHeap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 1, false);
 	//DSVの設定
 	D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc{};
 	dsvDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
@@ -673,7 +678,7 @@ ID3D12Resource* DirectXCommon::CreateDepthStencilTextureResource(int32_t width, 
 	resourceDesc.Height = height;
 	resourceDesc.MipLevels = 1;
 	resourceDesc.DepthOrArraySize = 1;
-	resourceDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	resourceDesc.Format = DXGI_FORMAT_R24G8_TYPELESS;
 	resourceDesc.SampleDesc.Count = 1;
 	resourceDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
 	resourceDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
