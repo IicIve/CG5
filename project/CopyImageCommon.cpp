@@ -1,9 +1,22 @@
 #include "CopyImageCommon.h"
 
 #include <cassert>
+#include <string>
 
 #include "Logger.h"
 #include "MathFunc.h"
+
+namespace {
+const std::array<const wchar_t*, static_cast<size_t>(CopyImageCommon::Effect::Count)> kPixelShaderPaths = {
+	L"resources/shaders/CopyImage.PS.hlsl",
+	L"resources/shaders/Grayscale.PS.hlsl",
+	L"resources/shaders/BoxFilter.PS.hlsl",
+	L"resources/shaders/GaussianFilter.PS.hlsl",
+	L"resources/shaders/LuminanceBasedOutline.PS.hlsl",
+	L"resources/shaders/DepthBasedOutline.PS.hlsl",
+	L"resources/shaders/Vignette.PS.hlsl",
+};
+}
 
 void CopyImageCommon::Initialize(DirectXCommon* dxCommon) {
 	assert(dxCommon);
@@ -20,9 +33,13 @@ void CopyImageCommon::SetProjectionInverse(const Matrix::Matrix4x4& projectionIn
 	materialData->projectionInverse = projectionInverse;
 }
 
+void CopyImageCommon::SetEffect(Effect effect) {
+	currentEffect_ = effect;
+}
+
 void CopyImageCommon::Draw(uint32_t srvIndex) {
 	GetDxCommon()->GetCommandList()->SetGraphicsRootSignature(rootSignature.Get());
-	GetDxCommon()->GetCommandList()->SetPipelineState(graphicsPipelineState.Get());
+	GetDxCommon()->GetCommandList()->SetPipelineState(graphicsPipelineStates[static_cast<size_t>(currentEffect_)].Get());
 	GetDxCommon()->GetCommandList()->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	GetDxCommon()->GetCommandList()->SetGraphicsRootDescriptorTable(0, GetDxCommon()->GetSRVGPUDescriptorHandle(srvIndex));
 	GetDxCommon()->GetCommandList()->SetGraphicsRootConstantBufferView(1, materialResource->GetGPUVirtualAddress());
@@ -97,8 +114,6 @@ void CopyImageCommon::CreateGraphicsPipelineState() {
 
 	Microsoft::WRL::ComPtr<IDxcBlob> vertexShaderBlob = GetDxCommon()->CompileShader(L"resources/shaders/Fullscreen.VS.hlsl", L"vs_6_0");
 	assert(vertexShaderBlob != nullptr);
-	Microsoft::WRL::ComPtr<IDxcBlob> pixelShaderBlob = GetDxCommon()->CompileShader(L"resources/shaders/DepthBasedOutline.PS.hlsl", L"ps_6_0");
-	assert(pixelShaderBlob != nullptr);
 
 	D3D12_BLEND_DESC blendDesc{};
 	blendDesc.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
@@ -116,7 +131,6 @@ void CopyImageCommon::CreateGraphicsPipelineState() {
 	graphicsPipeLineStateDesc.pRootSignature = rootSignature.Get();
 	graphicsPipeLineStateDesc.InputLayout = inputLayoutDesc;
 	graphicsPipeLineStateDesc.VS = { vertexShaderBlob->GetBufferPointer(), vertexShaderBlob->GetBufferSize() };
-	graphicsPipeLineStateDesc.PS = { pixelShaderBlob->GetBufferPointer(), pixelShaderBlob->GetBufferSize() };
 	graphicsPipeLineStateDesc.BlendState = blendDesc;
 	graphicsPipeLineStateDesc.RasterizerState = rasterizerDesc;
 	graphicsPipeLineStateDesc.DepthStencilState = depthStencilDesc;
@@ -126,6 +140,12 @@ void CopyImageCommon::CreateGraphicsPipelineState() {
 	graphicsPipeLineStateDesc.SampleDesc.Count = 1;
 	graphicsPipeLineStateDesc.SampleMask = D3D12_DEFAULT_SAMPLE_MASK;
 
-	hr = GetDxCommon()->GetDevice()->CreateGraphicsPipelineState(&graphicsPipeLineStateDesc, IID_PPV_ARGS(&graphicsPipelineState));
-	assert(SUCCEEDED(hr));
+	for (size_t i = 0; i < kPixelShaderPaths.size(); ++i) {
+		Microsoft::WRL::ComPtr<IDxcBlob> pixelShaderBlob = GetDxCommon()->CompileShader(kPixelShaderPaths[i], L"ps_6_0");
+		assert(pixelShaderBlob != nullptr);
+
+		graphicsPipeLineStateDesc.PS = { pixelShaderBlob->GetBufferPointer(), pixelShaderBlob->GetBufferSize() };
+		hr = GetDxCommon()->GetDevice()->CreateGraphicsPipelineState(&graphicsPipeLineStateDesc, IID_PPV_ARGS(&graphicsPipelineStates[i]));
+		assert(SUCCEEDED(hr));
+	}
 }

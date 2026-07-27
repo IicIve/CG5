@@ -238,7 +238,25 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 		//materialDataSprite->uvTransform = uvTransformMatrix;
 
 		if (input->TriggerKey(DIK_0)) {
-			OutputDebugStringA("Hit 0\n");
+			copyImageCommon->SetEffect(CopyImageCommon::Effect::Copy);
+		}
+		if (input->TriggerKey(DIK_1)) {
+			copyImageCommon->SetEffect(CopyImageCommon::Effect::Grayscale);
+		}
+		if (input->TriggerKey(DIK_2)) {
+			copyImageCommon->SetEffect(CopyImageCommon::Effect::BoxFilter);
+		}
+		if (input->TriggerKey(DIK_3)) {
+			copyImageCommon->SetEffect(CopyImageCommon::Effect::GaussianFilter);
+		}
+		if (input->TriggerKey(DIK_4)) {
+			copyImageCommon->SetEffect(CopyImageCommon::Effect::LuminanceBasedOutline);
+		}
+		if (input->TriggerKey(DIK_5)) {
+			copyImageCommon->SetEffect(CopyImageCommon::Effect::DepthBasedOutline);
+		}
+		if (input->TriggerKey(DIK_6)) {
+			copyImageCommon->SetEffect(CopyImageCommon::Effect::Vignette);
 		}
 
 		srvManager->PreDraw();
