@@ -103,6 +103,15 @@ void DirectXCommon::PreCopy() {
 	renderTextureBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
 	commandList->ResourceBarrier(1, &renderTextureBarrier);
 
+	D3D12_RESOURCE_BARRIER depthTextureBarrier{};
+	depthTextureBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	depthTextureBarrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+	depthTextureBarrier.Transition.pResource = depthStencilResource.Get();
+	depthTextureBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+	depthTextureBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	depthTextureBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	commandList->ResourceBarrier(1, &depthTextureBarrier);
+
 	UINT backBufferIndex = swapChain->GetCurrentBackBufferIndex();
 
 	D3D12_RESOURCE_BARRIER swapChainBarrier{};
@@ -132,6 +141,15 @@ void DirectXCommon::PostCopy() {
 	renderTextureBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
 	renderTextureBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
 	commandList->ResourceBarrier(1, &renderTextureBarrier);
+
+	D3D12_RESOURCE_BARRIER depthTextureBarrier{};
+	depthTextureBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	depthTextureBarrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+	depthTextureBarrier.Transition.pResource = depthStencilResource.Get();
+	depthTextureBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	depthTextureBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+	depthTextureBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	commandList->ResourceBarrier(1, &depthTextureBarrier);
 
 	UINT backBufferIndex = swapChain->GetCurrentBackBufferIndex();
 
